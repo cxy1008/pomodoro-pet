@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>🍅 Pomodoro Timer 番茄钟 · 任务规划分析版</title>
+<title>🍅 Pomodoro Timer 番茄钟</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; transition: background 0.3s, color 0.3s; }
   body { background: #fef6f0; color: #222; min-height: 100vh; padding: 20px 16px 60px; }
@@ -34,7 +34,6 @@
   button:hover { opacity: 0.86; }
   .start { background: #27ae60; color: white; }
   .pause { background: #f39c12; color: white; }
-  .reset { background: #95a5a6; color: white; }
   .work-btn { background: #e74c3c; color: white; }
   .short-rest { background: #3498db; color: white; }
   .long-rest { background: #9b59b6; color: white; }
@@ -139,6 +138,22 @@
   body.dark .mini-table th, body.dark .mini-table td { border-color: #4b5563; }
   .mini-table th { color: #999; font-weight: 600; }
 
+  /* Study duration curve */
+  .chart-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+  .chart-head h4 { margin-bottom: 0; }
+  .range-row { display: flex; gap: 4px; }
+  .range-btn { padding: 4px 10px; font-size: 12px; border-radius: 999px; background: #f2f2f5; color: #666; }
+  body.dark .range-btn { background: #4b5563; color: #ddd; }
+  .range-btn.active { background: #e74c3c; color: #fff; }
+  .chart-canvas-wrap { position: relative; height: 210px; }
+  #studyChart { width: 100%; height: 100%; display: block; }
+  .chart-tip { position: absolute; pointer-events: none; background: #222; color: #fff; font-size: 11px; padding: 4px 8px; border-radius: 6px; white-space: nowrap; display: none; transform: translate(-50%, -130%); z-index: 5; }
+  body.dark .chart-tip { background: #e5e7eb; color: #1f2937; }
+  .chart-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #999; font-size: 13px; }
+  .chart-summary { display: flex; gap: 10px; flex-wrap: wrap; justify-content: space-around; margin-top: 10px; padding-top: 10px; border-top: 1px dashed #eee; font-size: 12px; color: #777; }
+  body.dark .chart-summary { border-color: #4b5563; color: #a8b2c0; }
+  .chart-summary b { color: #e74c3c; font-size: 15px; margin-right: 3px; }
+
   /* Pet */
   .pet-wrap { position: fixed; width: 120px; cursor: grab; user-select: none; z-index: 999; touch-action: none; }
   .pet-wrap:active { cursor: grabbing; }
@@ -193,7 +208,7 @@
 </head>
 <body>
 <div class="container">
-  <h1>🍅 <span data-i18n="title">番茄钟 · 任务规划版</span></h1>
+  <h1>🍅 <span data-i18n="title">番茄钟</span></h1>
   <div class="top-bar">
     <div class="lang-select"><select id="langSel"><option value="zh">中文</option><option value="en">English</option></select></div>
     <button id="themeBtn" class="dark-btn" data-i18n="toggleDark">深色模式</button>
@@ -228,7 +243,6 @@
     <div class="btn-group">
       <button class="start" id="startBtn" data-i18n="start">开始</button>
       <button class="pause" id="pauseBtn" data-i18n="pause">暂停</button>
-      <button class="reset" id="resetBtn" data-i18n="reset">重置</button>
       <button class="work-btn" id="workBtn" data-i18n="workTime">工作时长</button>
       <button class="short-rest" id="shortBtn" data-i18n="shortRest">短休息</button>
       <button class="long-rest" id="longBtn" data-i18n="longRest">长休息</button>
@@ -287,6 +301,22 @@
       </div>
     </div>
     <div class="kpi-grid" id="kpiGrid"></div>
+    <div class="card">
+      <div class="chart-head">
+        <h4 data-i18n="curveTitle">📈 学习时长趋势</h4>
+        <div class="range-row" id="chartRange">
+          <button class="range-btn active" data-range="7" data-i18n="range7">近7天</button>
+          <button class="range-btn" data-range="14" data-i18n="range14">近14天</button>
+          <button class="range-btn" data-range="30" data-i18n="range30">近30天</button>
+        </div>
+      </div>
+      <div class="chart-canvas-wrap">
+        <canvas id="studyChart"></canvas>
+        <div class="chart-tip" id="chartTip"></div>
+        <div class="chart-empty" id="chartEmpty"></div>
+      </div>
+      <div class="chart-summary" id="chartSummary"></div>
+    </div>
     <div class="card"><h4 data-i18n="tagDistribution">🏷️ 分类专注分布</h4><div id="tagChart"></div></div>
     <div class="card"><h4 data-i18n="heatmapTitle">🔥 近 28 天专注热力图</h4><div class="heatmap" id="heatmap"></div><div class="heat-legend" id="heatLegend"></div></div>
     <div class="card"><h4 data-i18n="deviationTitle">🎯 任务估算偏差</h4><div id="deviationBox"></div></div>
@@ -326,11 +356,11 @@
 /* ==================== i18n ==================== */
 const i18nMap = {
   zh: {
-    title:"番茄钟 · 任务规划版", toggleDark:"深色模式", coinLabel:"番茄币", totalEarned:"累计",
+    title:"番茄钟", toggleDark:"深色模式", coinLabel:"番茄币", totalEarned:"累计",
     tabTimer:"⏱️ 番茄钟", tabTasks:"📋 任务规划", tabAnalysis:"📊 专注分析",
     workMode:"专注工作中", shortMode:"短休息中", longMode:"长休息中", customMode:"自定义计时",
     hour:"时", minute:"分", second:"秒", setCustom:"设置",
-    start:"开始", pause:"暂停", reset:"重置", workTime:"工作时长", shortRest:"短休息", longRest:"长休息",
+    start:"开始", pause:"暂停", workTime:"工作时长", shortRest:"短休息", longRest:"长休息",
     tomatoCount:"已完成番茄：", historyTitle:"📜 番茄记录", clearHistory:"清空记录",
     unbind:"取消绑定", activeTask:"当前专注", dailyGoal:"每日目标", pomosUnit:"个番茄",
     planTitle:"📋 任务规划", addTask:"+ 添加", taskFormTip:"输入标题、预估番茄数、分类与优先级；添加后可点「专注」绑定计时器",
@@ -346,6 +376,10 @@ const i18nMap = {
     kpiToday:"今日番茄", kpiTodayMin:"今日专注(分)", kpiWeek:"本周番茄", kpiRate:"目标达成率", kpiStreak:"连续打卡(天)",
     devTask:"任务", devEst:"预估", devActual:"实际", devDelta:"偏差", devNone:"完成几个番茄后即可看到估算偏差分析",
     noData:"暂无专注数据，开始一个番茄吧 🍅",
+    curveTitle:"📈 学习时长趋势", range7:"近7天", range14:"近14天", range30:"近30天",
+    chartTotal:"区间总计", chartAvg:"日均", chartMax:"最高单日", chartMinUnit:"分钟",
+    chartNoData:"暂无学习时长记录，完成一个番茄后即可看到曲线 📈",
+    chartHover:"{day} · {val} 分钟",
     ins1:"『{tag}』占比 {pct}%，是本阶段投入最多的方向，可考虑拆成更小的子任务降低启动阻力。",
     ins2:"任务平均比预估多花 {n} 个番茄，下次估算时建议额外预留 1 个缓冲番茄。",
     ins3:"任务估算整体偏乐观，实际投入低于预估，可以适当提高单次番茄难度。",
@@ -362,11 +396,11 @@ const i18nMap = {
     less:"少", more:"多", days:"天", level:"Lv.", paused:"已暂停"
   },
   en: {
-    title:"Pomodoro · Task Planner", toggleDark:"Dark Mode", coinLabel:"Coins", totalEarned:"Total",
+    title:"Pomodoro", toggleDark:"Dark Mode", coinLabel:"Coins", totalEarned:"Total",
     tabTimer:"⏱️ Timer", tabTasks:"📋 Tasks", tabAnalysis:"📊 Analytics",
     workMode:"Focus session", shortMode:"Short break", longMode:"Long break", customMode:"Custom timer",
     hour:"H", minute:"M", second:"S", setCustom:"Set",
-    start:"Start", pause:"Pause", reset:"Reset", workTime:"Work", shortRest:"Short Break", longRest:"Long Break",
+    start:"Start", pause:"Pause", workTime:"Work", shortRest:"Short Break", longRest:"Long Break",
     tomatoCount:"Completed: ", historyTitle:"📜 History", clearHistory:"Clear History",
     unbind:"Unbind", activeTask:"Focusing on", dailyGoal:"Daily goal", pomosUnit:"pomodoros",
     planTitle:"📋 Task Planner", addTask:"+ Add", taskFormTip:"Add title, estimated pomodoros, tag and priority; click Focus to bind the timer",
@@ -382,6 +416,10 @@ const i18nMap = {
     kpiToday:"Today", kpiTodayMin:"Today (min)", kpiWeek:"This week", kpiRate:"Goal rate", kpiStreak:"Streak (days)",
     devTask:"Task", devEst:"Est.", devActual:"Actual", devDelta:"Diff", devNone:"Complete a few pomodoros to see estimate accuracy",
     noData:"No focus data yet. Start a pomodoro 🍅",
+    curveTitle:"📈 Study Time Trend", range7:"7 days", range14:"14 days", range30:"30 days",
+    chartTotal:"Total", chartAvg:"Daily avg", chartMax:"Best day", chartMinUnit:"min",
+    chartNoData:"No study time yet — curves appear after your first pomodoro 📈",
+    chartHover:"{day} · {val} min",
     ins1:"'{tag}' takes {pct}% of your focus — consider splitting it into smaller subtasks.",
     ins2:"Tasks take {n} more pomodoros than estimated on average. Add 1 buffer next time.",
     ins3:"Estimates tend to be conservative — you can take on slightly bigger chunks.",
@@ -443,12 +481,12 @@ const tagPresets = [
 const barColors = ["#e74c3c","#3498db","#9b59b6","#e67e22","#27ae60","#f1c40f","#1abc9c","#e84393"];
 
 const dom = {};
-['timeBox','modeCaption','startBtn','pauseBtn','resetBtn','workBtn','shortBtn','longBtn','countBox','coinCount','totalEarnedBox',
+['timeBox','modeCaption','startBtn','pauseBtn','workBtn','shortBtn','longBtn','countBox','coinCount','totalEarnedBox',
  'petWrap','petChar','petLevel','petBubble','petPanel','hungerBar','moodBar','expBar','nestBtn','nestBox','skinGrid','shopGrid',
  'freeFoodGrid','langSel','clearState','themeBtn','historyList','clearHistory','hInput','mInput','sInput','setCustomBtn',
  'activeTaskBar','activeTaskName','activeTaskSub','unbindBtn','dailyGoalInput','taskTitle','taskEst','taskTag','taskPriority',
  'addTaskBtn','taskList','taskSummary','kpiGrid','tagChart','heatmap','heatLegend','deviationBox','insightBox','exportBtn',
- 'clearSessionsBtn','confettiLayer'].forEach(id => dom[id] = document.getElementById(id));
+ 'clearSessionsBtn','confettiLayer','studyChart','chartRange','chartTip','chartEmpty','chartSummary'].forEach(id => dom[id] = document.getElementById(id));
 
 /* ==================== State ==================== */
 const storageKey = "pomodoroPetSaveTaskV4";
@@ -538,7 +576,7 @@ const timerSystem = {
     dom.timeBox.innerText = fmtClock(this.timer.remain);
     const cap = {work:"workMode", short:"shortMode", long:"longMode", custom:"customMode"}[this.timer.mode];
     dom.modeCaption.innerText = t(cap) + (this.timer.running ? "" : " · " + t('paused'));
-    document.title = (this.timer.running ? fmtClock(this.timer.remain)+" 🍅 " : "") + (savedState.lang==="zh"?"番茄钟 · 任务规划":"Pomodoro · Tasks");
+    document.title = (this.timer.running ? fmtClock(this.timer.remain)+" 🍅 " : "") + (savedState.lang==="zh"?"番茄钟":"Pomodoro");
   },
   start(){
     initAudioCtx();
@@ -571,7 +609,6 @@ const timerSystem = {
     if(mode) this.timer.mode = mode;
     saveState(); this.updateDisplay();
   },
-  reset(){ this.setSeconds(this.timer.durationSec || savedState.workMin*60, this.timer.mode); },
   complete(){
     this.pause();
     playDing(); celebrate();
@@ -867,7 +904,135 @@ function renderAnalysis(){
   else insights.push(t('ins5'));
   if(streak >= 3) insights.push(t('ins6', {n: streak}));
   dom.insightBox.innerHTML = insights.map(x=>`<div class="insight">${esc(x)}</div>`).join("");
+  chartSystem.render();
 }
+
+/* ==================== Study Duration Curve ==================== */
+const chartSystem = {
+  range: 7,
+  points: [],
+  getSeries(){
+    const days = this.range;
+    const byDay = {};
+    savedState.sessions.forEach(s=>{
+      if(s.mode !== "work" && s.mode !== "custom") return;
+      byDay[s.day] = (byDay[s.day]||0) + (s.sec||0)/60;
+    });
+    const out = [];
+    for(let i=days-1;i>=0;i--){
+      const d = new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate()-i);
+      const key = dateKey(d);
+      out.push({day:key, label:`${d.getMonth()+1}/${d.getDate()}`, val: Math.round((byDay[key]||0)*10)/10});
+    }
+    return out;
+  },
+  _trace(ctx, pts){
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for(let i=0;i<pts.length-1;i++){
+      const p0=pts[i-1]||pts[i], p1=pts[i], p2=pts[i+1], p3=pts[i+2]||p2;
+      ctx.bezierCurveTo(
+        p1.x+(p2.x-p0.x)/6, p1.y+(p2.y-p0.y)/6,
+        p2.x-(p3.x-p1.x)/6, p2.y-(p3.y-p1.y)/6,
+        p2.x, p2.y
+      );
+    }
+  },
+  render(){
+    const canvas = dom.studyChart;
+    if(!canvas) return;
+    const wrap = canvas.parentElement;
+    const w = wrap.clientWidth, h = wrap.clientHeight;
+    if(!w || !h) return;
+    const series = this.getSeries();
+    const total = series.reduce((a,x)=>a+x.val,0);
+    const maxVal = Math.max(...series.map(x=>x.val), 0);
+    dom.chartSummary.innerHTML = [
+      [Math.round(total*10)/10, t('chartTotal')],
+      [Math.round(total/series.length*10)/10, t('chartAvg')],
+      [Math.round(maxVal*10)/10, t('chartMax')]
+    ].map(([v,l])=>`<span>${l} <b>${v}</b> ${t('chartMinUnit')}</span>`).join("");
+    dom.chartEmpty.textContent = total>0 ? "" : t('chartNoData');
+    dom.chartEmpty.style.display = total>0 ? "none" : "flex";
+
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.round(w*dpr); canvas.height = Math.round(h*dpr);
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.clearRect(0,0,w,h);
+    if(total <= 0){ this.points = []; return; }
+
+    const dark = document.body.classList.contains('dark');
+    const pad = {l:36, r:10, t:14, b:24};
+    const cw = w - pad.l - pad.r, ch = h - pad.t - pad.b;
+    let yMax = Math.max(20, Math.ceil(maxVal/10)*10);
+    const pts = series.map((s,i)=>({
+      x: pad.l + (series.length===1 ? cw/2 : cw*i/(series.length-1)),
+      y: pad.t + ch - (s.val/yMax)*ch
+    }));
+    this.points = pts.map((p,i)=>({...p, ...series[i]}));
+
+    ctx.strokeStyle = dark ? '#495363' : '#f0e6df';
+    ctx.fillStyle = dark ? '#a8b2c0' : '#999';
+    ctx.lineWidth = 1;
+    ctx.font = '10px system-ui, sans-serif';
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    for(let i=0;i<=4;i++){
+      const val = yMax*i/4, y = pad.t + ch - ch*i/4;
+      ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w-pad.r, y); ctx.stroke();
+      ctx.fillText(String(Math.round(val)), pad.l-6, y);
+    }
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    const step = series.length<=7 ? 1 : (series.length<=14 ? 2 : 5);
+    series.forEach((s,i)=>{
+      if(i % step !== 0 && i !== series.length-1) return;
+      ctx.fillText(s.label, pts[i].x, pad.t+ch+6);
+    });
+    const grad = ctx.createLinearGradient(0, pad.t, 0, pad.t+ch);
+    grad.addColorStop(0, dark ? 'rgba(231,76,60,0.38)' : 'rgba(231,76,60,0.28)');
+    grad.addColorStop(1, 'rgba(231,76,60,0.01)');
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pad.t+ch);
+    this._trace(ctx, pts);
+    ctx.lineTo(pts[pts.length-1].x, pad.t+ch);
+    ctx.closePath();
+    ctx.fillStyle = grad; ctx.fill();
+    ctx.beginPath();
+    this._trace(ctx, pts);
+    ctx.strokeStyle = '#e74c3c'; ctx.lineWidth = 2.5; ctx.lineJoin = 'round'; ctx.stroke();
+    pts.forEach((p,i)=>{
+      if(series[i].val <= 0) return;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 3, 0, Math.PI*2);
+      ctx.fillStyle = '#e74c3c'; ctx.fill();
+      ctx.lineWidth = 1.5; ctx.strokeStyle = dark ? '#374151' : '#fff'; ctx.stroke();
+    });
+  },
+  bindHover(){
+    const canvas = dom.studyChart, tip = dom.chartTip;
+    canvas.addEventListener('mousemove', e=>{
+      if(!this.points.length) return;
+      const r = canvas.getBoundingClientRect();
+      const x = e.clientX - r.left;
+      let best = null, min = Infinity;
+      this.points.forEach(p=>{ const d=Math.abs(p.x-x); if(d<min){min=d; best=p;} });
+      if(!best || min > 30){ tip.style.display='none'; return; }
+      tip.textContent = t('chartHover', {day:best.label, val:best.val});
+      tip.style.left = best.x + 'px';
+      tip.style.top = best.y + 'px';
+      tip.style.display = 'block';
+    });
+    canvas.addEventListener('mouseleave', ()=>{ tip.style.display='none'; });
+  },
+  init(){
+    this.bindHover();
+    dom.chartRange.querySelectorAll('button[data-range]').forEach(b=>{
+      b.onclick = ()=>{
+        this.range = Number(b.dataset.range);
+        dom.chartRange.querySelectorAll('button[data-range]').forEach(x=>x.classList.toggle('active', x===b));
+        this.render();
+      };
+    });
+  }
+};
 
 /* ==================== Pet / Skin / Shop ==================== */
 function renderSkinGrid(){
@@ -943,7 +1108,7 @@ function setLang(lang){
   saveState();
 }
 function applyTheme(){ document.body.classList.toggle('dark', !!savedState.dark); }
-function toggleTheme(){ savedState.dark = !savedState.dark; applyTheme(); saveState(); }
+function toggleTheme(){ savedState.dark = !savedState.dark; applyTheme(); chartSystem.render(); saveState(); }
 function renderHistory(){
   dom.historyList.innerHTML = savedState.history.map(item=>`<div class="history-item">${esc(item.t)} ${esc(item.text)}</div>`).join("");
 }
@@ -970,7 +1135,6 @@ function bindEvents(){
   dom.themeBtn.onclick = toggleTheme;
   dom.startBtn.onclick = ()=>timerSystem.start();
   dom.pauseBtn.onclick = ()=>timerSystem.pause();
-  dom.resetBtn.onclick = ()=>timerSystem.reset();
   dom.workBtn.onclick = ()=>timerSystem.setSeconds(savedState.workMin*60, "work");
   dom.shortBtn.onclick = ()=>timerSystem.setSeconds(savedState.shortMin*60, "short");
   dom.longBtn.onclick = ()=>timerSystem.setSeconds(savedState.longMin*60, "long");
@@ -1045,7 +1209,7 @@ function bindEvents(){
     savedState.petX = Math.min(savedState.petX, window.innerWidth-120);
     savedState.petY = Math.min(savedState.petY, window.innerHeight-160);
     dom.petWrap.style.left = savedState.petX+"px"; dom.petWrap.style.top = savedState.petY+"px";
-    updateNestPos();
+    updateNestPos(); chartSystem.render();
   });
   document.addEventListener('visibilitychange', ()=>{ if(!document.hidden && savedState.timer.running) timerSystem.tick(); });
 }
@@ -1075,6 +1239,7 @@ function applySaved(){
 function init(){
   bindEvents();
   dragSystem.init();
+  chartSystem.init();
   applyDecay();
   applySaved();
   if("Notification" in window && Notification.permission === "default"){
